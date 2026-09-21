@@ -178,9 +178,21 @@ input[type="search"]:focus::-webkit-search-cancel-button {
   color: #fff;
   white-space: nowrap;
   user-select: none;
-  opacity: 0;
-  transition: opacity 120ms ease;
+
+  /*
+    Always visible, not revealed on hover. The point of the label is to answer
+    "who is typing there" without being asked — a caret you have to hover to
+    identify is no better than an anonymous one, and you cannot hover a caret
+    that is moving.
+  */
 }
-.collaboration-carets__caret:hover .collaboration-carets__label {
-  opacity: 1;
+
+/*
+  The first line of a document sits flush with the editor's padding, so a label
+  above a caret on that line would be clipped. Drop it below the caret instead.
+*/
+.prose-hive > :first-child .collaboration-carets__label {
+  top: auto;
+  bottom: -1.4em;
+  border-radius: 0 4px 4px 4px;
 }

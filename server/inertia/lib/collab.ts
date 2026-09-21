@@ -40,6 +40,53 @@ export type CollabSession = {
 }
 
 /**
+ * Everyone currently in a document, including you.
+ *
+ * Read from Yjs awareness, which the caret extension already writes each
+ * person's identity into — so presence costs no extra traffic, it is the same
+ * channel that positions the carets.
+ */
+export function useCollabPeers(session: CollabSession | null): CollabIdentity[] {
+  const [peers, setPeers] = useState<CollabIdentity[]>([])
+
+  useEffect(() => {
+    if (!session) {
+      setPeers([])
+      return
+    }
+
+    // Typed nullable because a provider can be built without awareness; ours
+    // always has it, since the carets depend on it.
+    const awareness = session.provider.awareness
+    if (!awareness) return
+
+    const read = () => {
+      const seen = new Map<string, CollabIdentity>()
+
+      for (const state of awareness.getStates().values()) {
+        const user = (state as { user?: CollabIdentity })?.user
+        if (!user?.name) continue
+
+        /**
+         * Keyed by name, so the same person with two tabs open counts once.
+         * Otherwise reopening a card would inflate the count and make it look
+         * like colleagues had arrived.
+         */
+        seen.set(user.name, user)
+      }
+
+      setPeers([...seen.values()])
+    }
+
+    read()
+    awareness.on('change', read)
+    return () => awareness.off('change', read)
+  }, [session])
+
+  return peers
+}
+
+/**
  * Opens a document and keeps it open while the component is mounted.
  *
  * Returns null until the socket is ready, which is the editor's cue to stay

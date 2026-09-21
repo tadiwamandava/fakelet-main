@@ -1,9 +1,9 @@
 import { useEditor, EditorContent } from '@tiptap/react'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
-import { Bold, Italic, Link2, List, ListOrdered, Quote, Strikethrough } from 'lucide-react'
+import { Bold, Code, Italic, Link2, List, ListOrdered, PencilLine, Quote, Strikethrough } from 'lucide-react'
 import { editorExtensions, EDITOR_FIELD } from '#shared/editor_schema'
-import { useCollabDocument } from '~/lib/collab'
+import { useCollabDocument, useCollabPeers } from '~/lib/collab'
 
 interface RichTextEditorProps {
   /** Room name: `card:<id>` or `board:<id>`. */
@@ -30,6 +30,7 @@ export default function RichTextEditor({
   minHeight = '8rem',
 }: RichTextEditorProps) {
   const session = useCollabDocument(documentName, true)
+  const peers = useCollabPeers(session)
 
   const editor = useEditor(
     {
@@ -102,6 +103,10 @@ export default function RichTextEditor({
           editor?.chain().focus().toggleBlockquote().run()
         )}
         <span className="w-px h-4 bg-line mx-1" />
+        {button('Code', <Code size={14} />, !!editor?.isActive('code'), () =>
+          editor?.chain().focus().toggleCode().run()
+        )}
+        <span className="w-px h-4 bg-line mx-1" />
         {button('Link', <Link2 size={14} />, !!editor?.isActive('link'), () => {
           const existing = editor?.getAttributes('link').href as string | undefined
           const href = window.prompt('Link URL', existing ?? 'https://')
@@ -109,10 +114,6 @@ export default function RichTextEditor({
           if (!href.trim()) return editor?.chain().focus().unsetLink().run()
           editor?.chain().focus().extendMarkRange('link').setLink({ href: href.trim() }).run()
         })}
-
-        <span className="ml-auto text-[10px] text-muted pr-1">
-          {session ? 'Shared' : 'Connecting…'}
-        </span>
       </div>
 
       <EditorContent editor={editor} />
@@ -120,6 +121,38 @@ export default function RichTextEditor({
       {editor?.isEmpty && (
         <p className="pointer-events-none px-3 -mt-8 text-sm text-muted select-none">{placeholder}</p>
       )}
+
+      {/*
+        Who else is in the document. The count comes from the same awareness
+        channel that positions the carets, so it costs no extra traffic and
+        cannot disagree with the labels above it.
+      */}
+      <div className="flex items-center gap-2 border-t border-line px-3 py-2 bg-white/60 text-xs">
+        <span
+          aria-hidden="true"
+          className={`w-1.5 h-1.5 rounded-full shrink-0 ${session ? 'bg-teal' : 'bg-muted'}`}
+        />
+        <span className="text-muted truncate">
+          {session
+            ? `${peers.length} ${peers.length === 1 ? 'person' : 'people'} editing`
+            : 'Connecting…'}
+        </span>
+
+        {session && (
+          <span
+            className="ml-auto flex items-center gap-1 rounded px-2 py-0.5 font-medium shrink-0"
+            style={{
+              // The same colour as this person's caret, so the chip and the
+              // label in someone else's editor read as the same person.
+              color: session.identity.color,
+              backgroundColor: `color-mix(in srgb, ${session.identity.color} 14%, transparent)`,
+            }}
+          >
+            <PencilLine size={11} />
+            <span className="truncate max-w-[14rem]">{session.identity.name}</span>
+          </span>
+        )}
+      </div>
     </div>
   )
 }
