@@ -1,7 +1,7 @@
 import { useEditor, EditorContent } from '@tiptap/react'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
-import { Bold, Code, Italic, Link2, List, ListOrdered, PencilLine, Quote, Strikethrough } from 'lucide-react'
+import { Bold, Code, Italic, Link2, List, ListOrdered, Quote, Strikethrough } from 'lucide-react'
 import { editorExtensions, EDITOR_FIELD } from '#shared/editor_schema'
 import { useCollabDocument, useCollabPeers } from '~/lib/collab'
 
@@ -42,7 +42,22 @@ export default function RichTextEditor({
         ? [
             ...editorExtensions,
             Collaboration.configure({ document: session.doc, field: EDITOR_FIELD }),
-            CollaborationCaret.configure({ provider: session.provider, user: session.identity }),
+            CollaborationCaret.configure({
+              provider: session.provider,
+              user: session.identity,
+
+              /**
+               * The default paints someone else's selection at 44% of their
+               * colour, which buries the text under it. Hand the colour to CSS
+               * as a custom property instead and tint it there — the extension
+               * has already validated it by this point, so it is safe to
+               * interpolate.
+               */
+              selectionRender: (user: { color: string }) => ({
+                class: 'collaboration-carets__selection',
+                style: `--collab-color: ${user.color}`,
+              }),
+            }),
           ]
         : editorExtensions,
 
@@ -55,7 +70,9 @@ export default function RichTextEditor({
       editable: !!session,
       editorProps: {
         attributes: {
-          class: 'prose-hive outline-none px-3 py-2',
+          // Extra headroom so a caret label on the first line has somewhere to
+          // sit instead of overlapping the toolbar.
+          class: 'prose-hive outline-none px-3 pt-4 pb-2',
           style: `min-height: ${minHeight}`,
           'aria-label': 'Rich text editor',
         },
@@ -81,7 +98,7 @@ export default function RichTextEditor({
   )
 
   return (
-    <div className="border border-line rounded-lg bg-paper overflow-hidden">
+    <div className="rich-text-editor border border-line rounded-lg bg-paper overflow-hidden">
       <div className="flex items-center gap-0.5 border-b border-line px-1.5 py-1 bg-white/60">
         {button('Bold', <Bold size={14} />, !!editor?.isActive('bold'), () =>
           editor?.chain().focus().toggleBold().run()
@@ -127,30 +144,24 @@ export default function RichTextEditor({
         channel that positions the carets, so it costs no extra traffic and
         cannot disagree with the labels above it.
       */}
-      <div className="flex items-center gap-2 border-t border-line px-3 py-2 bg-white/60 text-xs">
+      <div className="flex items-center gap-2 border-t border-line px-3 py-1.5 text-xs text-muted">
         <span
           aria-hidden="true"
-          className={`w-1.5 h-1.5 rounded-full shrink-0 ${session ? 'bg-teal' : 'bg-muted'}`}
+          className="w-1.5 h-1.5 rounded-full shrink-0"
+          // Your caret colour, so this line and the label other people see
+          // above your cursor read as the same person.
+          style={{ backgroundColor: session ? session.identity.color : 'var(--color-line)' }}
         />
-        <span className="text-muted truncate">
-          {session
-            ? `${peers.length} ${peers.length === 1 ? 'person' : 'people'} editing`
-            : 'Connecting…'}
-        </span>
 
-        {session && (
-          <span
-            className="ml-auto flex items-center gap-1 rounded px-2 py-0.5 font-medium shrink-0"
-            style={{
-              // The same colour as this person's caret, so the chip and the
-              // label in someone else's editor read as the same person.
-              color: session.identity.color,
-              backgroundColor: `color-mix(in srgb, ${session.identity.color} 14%, transparent)`,
-            }}
-          >
-            <PencilLine size={11} />
-            <span className="truncate max-w-[14rem]">{session.identity.name}</span>
-          </span>
+        {session ? (
+          <>
+            <span className="truncate">{session.identity.name}</span>
+            <span className="ml-auto shrink-0">
+              {peers.length} {peers.length === 1 ? 'person' : 'people'} editing
+            </span>
+          </>
+        ) : (
+          <span>Connecting…</span>
         )}
       </div>
     </div>

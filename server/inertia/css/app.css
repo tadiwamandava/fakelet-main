@@ -154,10 +154,33 @@ input[type="search"]:focus::-webkit-search-cancel-button {
   border-top: 1px solid var(--color-line);
 }
 
-/**
- * Another person's caret, drawn by the collaboration extension. The label is
- * hidden until you hover so a shared document is not covered in name tags.
- */
+/* ---------------------------------------------------------------------------
+   Collaborative editing
+   --------------------------------------------------------------------------- */
+
+/* A contenteditable is a text field in every way that matters, but it is not an
+   <input>, so the exemption above missed it and the offset brand outline drew a
+   heavy crimson line above and below the text. Light up the whole editor —
+   toolbar, text and footer — with the same soft halo the text fields use. */
+.rich-text-editor .ProseMirror:focus-visible {
+  outline: none;
+}
+.rich-text-editor:focus-within {
+  border-color: color-mix(in srgb, var(--color-brand) 35%, var(--color-line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand) 12%, transparent);
+}
+
+/* Someone else's selection. The extension's default paints it at 44% of their
+   colour, which is loud enough to fight the text for attention; a tint reads as
+   "someone is working here" while leaving the words the darkest thing on the
+   line. --collab-color is set inline per user, in RichTextEditor. */
+.collaboration-carets__selection {
+  background-color: color-mix(in srgb, var(--collab-color, var(--color-line)) 15%, transparent);
+  border-radius: 2px;
+  padding-block: 0.1em;
+}
+
+/* Their caret: a hairline in their colour, sitting between two characters. */
 .collaboration-carets__caret {
   position: relative;
   border-left: 1px solid;
@@ -166,33 +189,28 @@ input[type="search"]:focus::-webkit-search-cancel-button {
   pointer-events: none;
   word-break: normal;
 }
+
+/* The name tag above it, always visible rather than revealed on hover — the
+   label exists to answer "who is typing there" without being asked, and a caret
+   that is moving cannot be hovered at all. Kept light: normal weight and a
+   small cap height, so a document with two people in it still reads as text
+   with annotations rather than as a row of badges. */
 .collaboration-carets__label {
   position: absolute;
-  top: -1.4em;
+  top: -1.35em;
   left: -1px;
-  border-radius: 4px 4px 4px 0;
-  padding: 0.05rem 0.3rem;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.4;
+  border-radius: 3px 3px 3px 0;
+  padding: 0 0.25rem;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.5;
   color: #fff;
   white-space: nowrap;
   user-select: none;
-
-  /*
-    Always visible, not revealed on hover. The point of the label is to answer
-    "who is typing there" without being asked — a caret you have to hover to
-    identify is no better than an anonymous one, and you cannot hover a caret
-    that is moving.
-  */
 }
 
-/*
-  The first line of a document sits flush with the editor's padding, so a label
-  above a caret on that line would be clipped. Drop it below the caret instead.
-*/
-.prose-hive > :first-child .collaboration-carets__label {
-  top: auto;
-  bottom: -1.4em;
-  border-radius: 0 4px 4px 4px;
-}
+/* Labels always sit above the caret. Flipping them below on the first line does
+   not work: the selector can only match the first block, not the first visual
+   line, so a caret four lines into one long paragraph would flip too and land
+   on top of the footer. The editor reserves top padding for them instead. */
