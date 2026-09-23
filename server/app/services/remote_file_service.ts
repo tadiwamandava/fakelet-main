@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { UPLOADS_DIR } from '#helpers/uploads'
+import { shrinkStoredImage } from '#services/image_service'
 
 const MAX_BYTES = 20 * 1024 * 1024
 const TIMEOUT_MS = 10_000
@@ -136,6 +137,11 @@ export async function mirrorRemoteImage(rawUrl: string): Promise<string | null> 
       await unlink(filePath).catch(() => {})
       throw error
     }
+
+    // A mirrored image gets the same treatment as an uploaded one: someone
+    // pasting a link to a stock photo has no more idea of its size than someone
+    // picking a file off their phone.
+    await shrinkStoredImage(filePath)
 
     return `/uploads/${filename}`
   } catch {

@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import type { HttpContext } from '@adonisjs/core/http'
 import Board from '#models/board'
 import Column from '#models/column'
@@ -10,6 +11,7 @@ import { broadcastBoardChanged } from '#services/board_broadcast'
 import { issueCollabTicket } from '#helpers/collab_auth'
 import { documentToHtml } from '#helpers/rich_text'
 import { mirrorRemoteImage } from '#services/remote_file_service'
+import { shrinkStoredImage } from '#services/image_service'
 import { UPLOADS_DIR } from '#helpers/uploads'
 import { ATTACHMENT_EXTNAMES, ATTACHMENT_MAX_SIZE, mimeTypeFor } from '#helpers/attachments'
 
@@ -26,6 +28,10 @@ async function storeImage(request: HttpContext['request']) {
   mkdirSync(UPLOADS_DIR, { recursive: true })
   const filename = `${Date.now()}-${image.clientName?.replace(/[^a-zA-Z0-9._-]/g, '_') ?? 'upload'}`
   await image.move(UPLOADS_DIR, { name: filename, overwrite: true })
+
+  // Stored at display size rather than camera size. Best-effort: an image that
+  // cannot be shrunk is kept exactly as uploaded.
+  await shrinkStoredImage(join(UPLOADS_DIR, filename))
 
   return `/uploads/${filename}`
 }

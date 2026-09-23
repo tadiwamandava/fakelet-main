@@ -103,6 +103,7 @@
     "better-sqlite3": "^12.10.0",
     "crossws": "^0.4.12",
     "edge.js": "^6.5.1",
+    "jimp": "^1.6.1",
     "lucide-react": "^1.31.0",
     "luxon": "^3.7.2",
     "nodemailer": "^9.0.1",
