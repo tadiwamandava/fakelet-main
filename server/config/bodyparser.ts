@@ -65,8 +65,13 @@ const bodyParserConfig = defineConfig({
 
     /**
      * Maximum accepted payload size for multipart requests.
+     *
+     * This caps the whole request, so it has to sit above the largest single
+     * file a route accepts — 25mb, ATTACHMENT_MAX_SIZE in #helpers/attachments —
+     * with room for the multipart framing. Each route still enforces its own
+     * per-file limit.
      */
-    limit: '20mb',
+    limit: '26mb',
 
     /**
      * Content types handled by the multipart parser.
