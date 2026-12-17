@@ -5,8 +5,11 @@ import type { Config } from '@japa/runner/types'
 import { pluginAdonisJS } from '@japa/plugin-adonisjs'
 import { dbAssertions } from '@adonisjs/lucid/plugins/db'
 import testUtils from '@adonisjs/core/services/test_utils'
+import env from '#start/env'
 import { authApiClient } from '@adonisjs/auth/plugins/api_client'
 import { sessionApiClient } from '@adonisjs/session/plugins/api_client'
+import { shieldApiClient } from '@adonisjs/shield/plugins/api_client'
+
 /**
  * This file is imported by the "bin/test.ts" entrypoint file
  */
@@ -22,6 +25,7 @@ export const plugins: Config['plugins'] = [
   apiClient(),
   sessionApiClient(app),
   authApiClient(app),
+  shieldApiClient(),
 ]
 
 /**
@@ -32,7 +36,20 @@ export const plugins: Config['plugins'] = [
  * The teardown functions are executed after all the tests
  */
 export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
-  setup: [],
+  setup: [
+    /**
+     * The suite empties every table between tests, so pointing it at a real
+     * database would destroy one. Refusing by name costs nothing and does not
+     * depend on .env.test having been loaded.
+     */
+    () => {
+      const database = env.get('DB_DATABASE')
+      if (!database.endsWith('_test')) {
+        throw new Error(`Refusing to run tests against "${database}": expected a *_test database.`)
+      }
+    },
+    () => testUtils.db().migrate(),
+  ],
   teardown: [],
 }
 
