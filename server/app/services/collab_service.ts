@@ -1,7 +1,10 @@
+import * as Y from 'yjs'
 import db from '@adonisjs/lucid/services/db'
 import Board from '#models/board'
 import Card from '#models/card'
+import { documentName, replaceDocument } from '#helpers/collab_documents'
 import type { DocumentRef } from '#helpers/collab_documents'
+import { runningCollabServer } from '#services/collab_server'
 import type { RichDocument } from '#helpers/rich_text'
 
 /**
@@ -73,3 +76,39 @@ export async function storeContent(ref: DocumentRef, content: RichDocument): Pro
   await board.save()
 }
 
+/**
+ * Carries a description written outside the editor into its shared document.
+ *
+ * The editor reads the Yjs state, not the column, once a card has been edited
+ * collaboratively. Without this a description set through the API would show on
+ * the board until someone next opened the card, and then be overwritten by the
+ * text it had replaced.
+ */
+export async function syncCardDescription(cardId: number, content: unknown): Promise<void> {
+  const name = documentName({ kind: 'card', id: cardId })
+
+  /**
+   * With a server running, the edit goes through it, so anyone who has the card
+   * open sees it arrive like any other person's typing. Disconnecting stores the
+   * document and tells the rest of the board.
+   */
+  const server = await runningCollabServer()
+  if (server) {
+    const connection = await server.openDirectConnection(name)
+    try {
+      await connection.transact((doc) => replaceDocument(doc, content))
+    } finally {
+      await connection.disconnect()
+    }
+    return
+  }
+
+  // Never edited collaboratively, so the column is still what seeds the editor.
+  const state = await loadState(name)
+  if (!state) return
+
+  const doc = new Y.Doc()
+  Y.applyUpdate(doc, state)
+  replaceDocument(doc, content)
+  await storeState(name, Y.encodeStateAsUpdate(doc))
+}

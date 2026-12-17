@@ -3,6 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import Card from '#models/card'
 import { UPLOADS_DIR } from '#helpers/uploads'
 import * as writes from '#services/board_writes'
+import { syncCardDescription } from '#services/collab_service'
 
 export default class CardsController {
   /**
@@ -40,7 +41,9 @@ export default class CardsController {
       ...(request.input('columnId') !== undefined ? { columnId: request.input('columnId') } : {}),
     }
     const expected = Number(request.input('version'))
-    return writes.updateCard(params.id, attrs, auth.user?.id ?? null, expected || null)
+    const card = await writes.updateCard(params.id, attrs, auth.user?.id ?? null, expected || null)
+    if (attrs.description !== undefined) await syncCardDescription(card.id, attrs.description)
+    return card
   }
 
   async uploadImage({ params, request, auth, response }: HttpContext) {

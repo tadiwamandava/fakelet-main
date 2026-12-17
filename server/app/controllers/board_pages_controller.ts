@@ -9,6 +9,7 @@ import { findBoardForDisplay } from '#services/board_service'
 import * as writes from '#services/board_writes'
 import { broadcastBoardChanged } from '#services/board_broadcast'
 import { issueCollabTicket } from '#helpers/collab_auth'
+import { syncCardDescription } from '#services/collab_service'
 import { documentToHtml } from '#helpers/rich_text'
 import { mirrorRemoteImage } from '#services/remote_file_service'
 import { shrinkStoredImage } from '#services/image_service'
@@ -316,7 +317,13 @@ export default class BoardPagesController {
     const outcome = await guarded(ctx, () =>
       writes.updateCard(params.id, attrs, auth.user?.id ?? null, expected || null)
     )
-    if (outcome.ok) broadcastBoardChanged(ctx, await writes.boardIdForCard(params.id))
+    if (outcome.ok) {
+      // The editor saves descriptions over its socket, but this route accepts one.
+      if (attrs.description !== undefined) {
+        await syncCardDescription(Number(params.id), attrs.description)
+      }
+      broadcastBoardChanged(ctx, await writes.boardIdForCard(params.id))
+    }
     return response.redirect().back()
   }
 

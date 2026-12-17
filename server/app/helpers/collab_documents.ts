@@ -1,8 +1,8 @@
-import * as Y from 'yjs'
+import type * as Y from 'yjs'
 import { getSchema } from '@tiptap/core'
 import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from 'y-prosemirror'
 import { editorExtensions, EDITOR_FIELD } from '#shared/editor_schema'
-import { toDocument } from '#helpers/rich_text'
+import { documentToPlain, toDocument } from '#helpers/rich_text'
 import type { RichDocument } from '#helpers/rich_text'
 
 /**
@@ -64,4 +64,30 @@ export function seedDocument(doc: Y.Doc, content: unknown): void {
   if (fragment.length > 0) return
 
   prosemirrorJSONToYXmlFragment(getSchema(editorExtensions), source as never, fragment)
+}
+
+/**
+ * Makes a document say exactly `content`, whatever it said before.
+ *
+ * For writes that arrive from outside the editor. The change is applied as an
+ * edit to the existing document instead of starting a new one, because anyone
+ * with it open holds its history: given an unrelated document under the same
+ * name, their browser would merge the two and keep both texts.
+ */
+export function replaceDocument(doc: Y.Doc, content: unknown): void {
+  const fragment = doc.getXmlFragment(EDITOR_FIELD)
+  const source = toDocument(content)
+
+  if (!source.content || source.content.length === 0) {
+    fragment.delete(0, fragment.length)
+    return
+  }
+
+  const schema = getSchema(editorExtensions)
+  try {
+    prosemirrorJSONToYXmlFragment(schema, source as never, fragment)
+  } catch {
+    // Nodes this editor does not know. Its readable text is still worth having.
+    prosemirrorJSONToYXmlFragment(schema, toDocument(documentToPlain(source)) as never, fragment)
+  }
 }
