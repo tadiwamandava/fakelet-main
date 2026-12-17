@@ -4,6 +4,7 @@ import hash from '@adonisjs/core/services/hash'
 import db from '@adonisjs/lucid/services/db'
 import User from '#models/user'
 import PasswordReset from '#models/password_reset'
+import { disconnectCollabUser } from '#services/collab_server'
 import { sendPasswordResetEmail } from '#services/mail_service'
 
 /**
@@ -65,7 +66,7 @@ export async function consumePasswordReset(
   code: string,
   password: string
 ): Promise<boolean> {
-  return db.transaction(async (trx) => {
+  const userId = await db.transaction(async (trx) => {
     /**
      * Looked up by email alone and locked, so that a wrong code has a row to be
      * counted against and parallel guesses cannot all read the same count.
@@ -78,14 +79,14 @@ export async function consumePasswordReset(
       .forUpdate()
       .first()
 
-    if (!reset) return false
+    if (!reset) return null
 
     if (reset.codeHash !== hashCode(code)) {
       // Returned rather than thrown: a rollback would forget the attempt.
       reset.failedAttempts++
       if (reset.failedAttempts >= MAX_ATTEMPTS) reset.usedAt = DateTime.now()
       await reset.save()
-      return false
+      return null
     }
 
     const user = await User.findByOrFail('email', email, { client: trx })
@@ -100,6 +101,11 @@ export async function consumePasswordReset(
     reset.usedAt = DateTime.now()
     await reset.save()
 
-    return true
+    return user.id
   })
+
+  if (userId === null) return false
+
+  await disconnectCollabUser(userId)
+  return true
 }

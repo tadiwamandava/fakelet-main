@@ -4,6 +4,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import User from '#models/user'
 import Invitation from '#models/invitation'
 import AdminAuditLog from '#models/admin_audit_log'
+import { disconnectCollabUser } from '#services/collab_server'
 
 /**
  * Every write that changes who can do what.
@@ -98,8 +99,8 @@ function assertNotSelf(actorId: number, targetId: number, what: string) {
  * to go first — an explicit step rather than something that happens silently as
  * a side effect of this one.
  */
-export function toggleAdmin(actorId: number, targetId: number) {
-  return db.transaction(async (trx) => {
+export async function toggleAdmin(actorId: number, targetId: number) {
+  const target = await db.transaction(async (trx) => {
     assertNotSelf(actorId, targetId, 'change admin access on')
 
     const user = await User.query({ client: trx }).where('id', targetId).forUpdate().first()
@@ -122,6 +123,9 @@ export function toggleAdmin(actorId: number, targetId: number) {
     )
     return user
   })
+
+  if (!target.isAdmin) await disconnectCollabUser(targetId)
+  return target
 }
 
 /**
@@ -155,8 +159,8 @@ export function toggleMaster(actorId: number, targetId: number) {
   })
 }
 
-export function deleteUser(actorId: number, targetId: number) {
-  return db.transaction(async (trx) => {
+export async function deleteUser(actorId: number, targetId: number) {
+  const target = await db.transaction(async (trx) => {
     assertNotSelf(actorId, targetId, 'delete')
 
     const user = await assertNotLastMaster(trx, targetId, 'deleted')
@@ -168,6 +172,9 @@ export function deleteUser(actorId: number, targetId: number) {
     await record(trx, actor, 'user.deleted', null, `Deleted the account ${email}`)
     return user
   })
+
+  await disconnectCollabUser(targetId)
+  return target
 }
 
 /** Cancels an invitation that has not been redeemed. */
@@ -205,8 +212,8 @@ export function revokeInvitation(actorId: number, id: number | string) {
  * device is exactly the case this exists for. It grants nothing and revokes no
  * access, so the self-guard that protects the access flags does not apply.
  */
-export function forceSignOut(actorId: number, targetId: number) {
-  return db.transaction(async (trx) => {
+export async function forceSignOut(actorId: number, targetId: number) {
+  const target = await db.transaction(async (trx) => {
     const user = await User.query({ client: trx }).where('id', targetId).forUpdate().first()
     if (!user) throw new AdminWriteError('That account no longer exists.')
 
@@ -230,6 +237,9 @@ export function forceSignOut(actorId: number, targetId: number) {
     )
     return user
   })
+
+  await disconnectCollabUser(targetId)
+  return target
 }
 
 /**
@@ -242,8 +252,8 @@ export function forceSignOut(actorId: number, targetId: number) {
  * The model composes withAuthFinder, so assigning a plain string here is hashed
  * on save exactly as it is at signup.
  */
-export function setPassword(actorId: number, targetId: number, password: string) {
-  return db.transaction(async (trx) => {
+export async function setPassword(actorId: number, targetId: number, password: string) {
+  const target = await db.transaction(async (trx) => {
     if (password.length < 8) {
       throw new AdminWriteError('Choose a password of at least 8 characters.')
     }
@@ -264,6 +274,9 @@ export function setPassword(actorId: number, targetId: number, password: string)
     )
     return user
   })
+
+  await disconnectCollabUser(targetId)
+  return target
 }
 
 /** The log, newest first, for the dashboard. */

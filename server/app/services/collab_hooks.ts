@@ -1,5 +1,6 @@
 import * as Y from 'yjs'
 import logger from '@adonisjs/core/services/logger'
+import User from '#models/user'
 import { parseDocumentName, renderDocument, seedDocument } from '#helpers/collab_documents'
 import { verifyCollabTicket } from '#helpers/collab_auth'
 import { loadContent, loadState, storeContent, storeState } from '#services/collab_service'
@@ -21,10 +22,20 @@ export function collaborationHooks() {
      * This is the only gate on the socket: the upgrade never touches the
      * router, so none of the usual middleware — silent_auth, the admin guard,
      * CSRF — has run by the time we get here. Throwing rejects the connection.
+     *
+     * The account is read again rather than trusting the ticket, which only says
+     * who someone was when it was issued. They may have been demoted, deleted or
+     * signed out everywhere since.
      */
     async onAuthenticate(data: { token: string; documentName: string }) {
       const ticket = verifyCollabTicket(data.token)
       if (!ticket) throw new Error('Unauthorized')
+
+      const user = await User.find(ticket.userId)
+      if (!user?.isAdmin) throw new Error('Unauthorized')
+      if (user.sessionsValidFrom && ticket.issuedAt < user.sessionsValidFrom.toMillis()) {
+        throw new Error('Unauthorized')
+      }
 
       if (!parseDocumentName(data.documentName)) throw new Error('Unknown document')
 
@@ -76,7 +87,10 @@ export function collaborationHooks() {
         const boardId = ref.kind === 'board' ? ref.id : await boardIdForCard(ref.id)
         broadcastBoardChangedById(boardId)
       } catch (error) {
-        logger.error({ err: error, document: data.documentName }, 'collab: failed to store document')
+        logger.error(
+          { err: error, document: data.documentName },
+          'collab: failed to store document'
+        )
       }
     },
   }

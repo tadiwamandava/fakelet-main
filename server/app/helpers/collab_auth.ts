@@ -20,9 +20,12 @@ export type CollabTicket = {
   userId: number
   /** Shown beside another person's caret. */
   name: string
+  /** When it was issued, so signing the account out everywhere voids it too. */
+  issuedAt: number
 }
 
-export function issueCollabTicket(ticket: CollabTicket): string {
+export function issueCollabTicket(holder: Omit<CollabTicket, 'issuedAt'>): string {
+  const ticket: CollabTicket = { ...holder, issuedAt: Date.now() }
   return encryption.encrypt(ticket, TICKET_LIFETIME, TICKET_PURPOSE)
 }
 
@@ -31,7 +34,12 @@ export function verifyCollabTicket(token: unknown): CollabTicket | null {
   if (typeof token !== 'string' || !token) return null
 
   const payload = encryption.decrypt<CollabTicket>(token, TICKET_PURPOSE)
-  if (!payload || typeof payload.userId !== 'number' || typeof payload.name !== 'string') {
+  if (
+    !payload ||
+    typeof payload.userId !== 'number' ||
+    typeof payload.name !== 'string' ||
+    typeof payload.issuedAt !== 'number'
+  ) {
     return null
   }
 
