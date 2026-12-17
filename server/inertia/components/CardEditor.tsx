@@ -4,6 +4,7 @@ import { Check, ImagePlus, Link2, Paperclip, Play, Trash2 } from 'lucide-react'
 import type { Mutation } from '~/lib/mutations'
 import Modal from '~/components/ui/Modal'
 import RichTextEditor from '~/components/ui/RichTextEditor'
+import { parseYouTube } from '~/lib/youtube'
 import { isEmpty } from '~/lib/richText'
 import { resolveImageUrl } from '~/utils/imageUrl'
 import type { CardData, CardUpdateInput, MoveTarget } from './Card'
@@ -378,12 +379,32 @@ export default function CardEditor({ open, onClose, card, onSave, saving, upload
           )}
 
           {mediaMode === 'youtube' && (
-            <input
-              value={youtubeUrl}
-              onChange={(e) => setYoutubeUrl(e.target.value)}
-              placeholder="https://youtube.com/watch?v=..."
-              className="w-full bg-paper border border-line rounded-lg px-3 py-2 text-sm outline-none focus:border-brand"
-            />
+            <>
+              <input
+                value={youtubeUrl}
+                onChange={(e) => setYoutubeUrl(e.target.value)}
+                placeholder="https://youtube.com/watch?v=… or /shorts/…"
+                className="w-full bg-paper border border-line rounded-lg px-3 py-2 text-sm outline-none focus:border-brand"
+              />
+              {/*
+                Paste a bad link and nothing renders, with no explanation — so
+                say which it is while they can still fix it. The Shorts note
+                matters because the orientation is read from the link: the same
+                video at a /watch URL plays in a landscape frame.
+              */}
+              {youtubeUrl.trim() &&
+                (parseYouTube(youtubeUrl) ? (
+                  <p className="text-xs text-muted mt-1">
+                    {parseYouTube(youtubeUrl)?.vertical
+                      ? 'Short — shown in a portrait frame.'
+                      : 'Video — shown in a widescreen frame.'}
+                  </p>
+                ) : (
+                  <p className="text-xs text-brand mt-1">
+                    That does not look like a YouTube link, so nothing will embed.
+                  </p>
+                ))}
+            </>
           )}
         </div>
 

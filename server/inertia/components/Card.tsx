@@ -7,6 +7,7 @@ import type { Mutation } from '~/lib/mutations'
 import CardEditor from './CardEditor'
 import { acceptsDrag, cardId, parseId } from '~/lib/boardDnd'
 import { resolveImageUrl } from '~/utils/imageUrl'
+import { parseYouTube } from '~/lib/youtube'
 import { isEmpty, toPlainText } from '~/lib/richText'
 
 export type CardAttachment = {
@@ -99,13 +100,8 @@ function safeHref(url?: string | null): string | undefined {
 }
 
 // Pull the 11-char video id out of any YouTube URL shape
-function getYouTubeId(url?: string | null): string | null {
-  const match = url?.match(/(?:embed\/|v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/)
-  return match ? match[1] : null
-}
-
 export default function Card({ card, bookmarked, onToggleBookmark, editMode = false, cardM, autoEdit = false, onAutoEditDone, moveTargets, currentMoveKey, draggable = false }: CardProps) {
-  const ytId = getYouTubeId(card.youtubeUrl)
+  const video = parseYouTube(card.youtubeUrl)
   /**
    * Disabled outside edit mode, and while a search is filtering the board —
    * dropping into a filtered list would compute a position against cards that
@@ -168,12 +164,27 @@ export default function Card({ card, bookmarked, onToggleBookmark, editMode = fa
       )}
 
       {/* YouTube embed (only if no image) */}
-      {ytId && !card.imageUrl && (
-        <div className="relative pt-[56.25%] bg-black border-b border-line">
+      {video && !card.imageUrl && (
+        <div
+          className={[
+            'relative bg-black border-b border-line',
+            /**
+             * Shorts are portrait, so they get a portrait frame. Before this
+             * they produced no embed at all — the old parser did not recognise
+             * a /shorts/ link in any form.
+             *
+             * No height cap: capping it makes aspect-ratio shrink the *width*
+             * to match, so the video stops filling its card and leaves a gap
+             * down one side. A Short is tall, and the column already scrolls.
+             */
+            video.vertical ? 'aspect-[9/16]' : 'aspect-video',
+          ].join(' ')}
+        >
           <iframe
-            src={`https://www.youtube.com/embed/${ytId}`}
-            title={card.title}
+            src={`https://www.youtube.com/embed/${video.id}`}
+            title={card.title || 'YouTube video'}
             allowFullScreen
+            loading="lazy"
             className="absolute inset-0 w-full h-full"
           />
         </div>
