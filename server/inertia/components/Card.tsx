@@ -127,12 +127,13 @@ export default function Card({ card, bookmarked, onToggleBookmark, editMode = fa
     if (autoEdit) setEditing(true)
   }, [autoEdit])
 
-  function handleClose() {
+  function handleClose(keep: boolean) {
     setEditing(false)
     setConflict(null)
-    // A just-added card dismissed without saving is abandoned — remove it
-    // rather than leaving a blank "New card" behind.
-    if (autoEdit && !savedRef.current) {
+    // A just-added card dismissed with nothing in it is abandoned — remove it
+    // rather than leaving a blank "New card" behind. One with a description or a
+    // file is not: those were saved as they were added, without the Save button.
+    if (autoEdit && !savedRef.current && !keep) {
       cardM?.deleteCard.mutate(card.id)
     }
     onAutoEditDone?.()

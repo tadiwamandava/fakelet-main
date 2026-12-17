@@ -18,7 +18,11 @@ type FormState = Partial<Record<FieldKey, string>>
 
 interface CardEditorProps {
   open: boolean
-  onClose: () => void
+  /**
+   * `keep` is true when the card already holds something that was saved outside
+   * the Save button, so closing must not be taken as abandoning it.
+   */
+  onClose: (keep: boolean) => void
   card: CardData
   onSave: (data: CardUpdateInput) => void
   saving: boolean
@@ -53,6 +57,17 @@ export default function CardEditor({ open, onClose, card, onSave, saving, upload
   const [justUploaded, setJustUploaded] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const attachmentRef = useRef<HTMLInputElement>(null)
+  // Null until the editor reports; the card's own copy lags behind the typing.
+  const descriptionEmpty = useRef<boolean | null>(null)
+
+  /**
+   * Descriptions and attachments save themselves the moment they are added, and
+   * a version past the first means someone has saved the card.
+   */
+  function close() {
+    const hasDescription = !(descriptionEmpty.current ?? isEmpty(card.description))
+    onClose(hasDescription || !!card.attachments?.length || (card.version ?? 1) > 1)
+  }
 
   function handleOpen() {
     setForm({
@@ -78,7 +93,9 @@ export default function CardEditor({ open, onClose, card, onSave, saving, upload
    * of whatever the card actually says now.
    */
   useEffect(() => {
-    if (!open) setForm({})
+    if (open) return
+    setForm({})
+    descriptionEmpty.current = null
   }, [open])
 
   const set = (key: FieldKey) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -176,7 +193,7 @@ export default function CardEditor({ open, onClose, card, onSave, saving, upload
   )
 
   return (
-    <Modal open={open} onClose={onClose} title="Edit card" dirty={dirty}>
+    <Modal open={open} onClose={close} title="Edit card" dirty={dirty}>
       <div className="flex flex-col gap-3">
         {/*
           The save was refused, so nothing below has been written. The card
@@ -205,6 +222,7 @@ export default function CardEditor({ open, onClose, card, onSave, saving, upload
             document={`card:${card.id}`}
             fallbackHtml={card.description}
             placeholder="Describe this card…"
+            onEmptyChange={(empty) => { descriptionEmpty.current = empty }}
           />
         </div>
 
@@ -409,7 +427,7 @@ export default function CardEditor({ open, onClose, card, onSave, saving, upload
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
-          <button onClick={onClose} className="text-sm text-muted px-4 py-2 rounded-lg hover:text-ink">
+          <button onClick={close} className="text-sm text-muted px-4 py-2 rounded-lg hover:text-ink">
             Cancel
           </button>
           <button
