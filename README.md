@@ -86,6 +86,16 @@ password, so `ADMIN_PASSWORD` has no effect once the admin exists. Outside
 development it generates a random password rather than using a fixed one.
 `demo_board_seeder` is development/test only.
 
+## Tests
+
+```bash
+createdb hive_test    # once
+npm test
+```
+
+The suite empties its tables between tests, so it refuses to run against any
+database whose name does not end in `_test`. `.env.test` points it at `hive_test`.
+
 ## Security model
 
 Two deliberately separate surfaces (see `app/helpers/api_surface.ts`):
