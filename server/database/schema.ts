@@ -219,7 +219,7 @@ export class InvitationSchema extends BaseModel {
 }
 
 export class PasswordResetSchema extends BaseModel {
-  static $columns = ['codeHash', 'createdAt', 'email', 'expiresAt', 'id', 'usedAt'] as const
+  static $columns = ['codeHash', 'createdAt', 'email', 'expiresAt', 'failedAttempts', 'id', 'usedAt'] as const
   $columns = PasswordResetSchema.$columns
   @column()
   declare codeHash: string
@@ -229,6 +229,8 @@ export class PasswordResetSchema extends BaseModel {
   declare email: string
   @column.dateTime()
   declare expiresAt: DateTime
+  @column()
+  declare failedAttempts: number
   @column({ isPrimary: true })
   declare id: number
   @column.dateTime()

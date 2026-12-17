@@ -19,6 +19,10 @@ export default class PasswordReset extends BaseModel {
   @column.dateTime()
   declare usedAt: DateTime | null
 
+  /** Wrong codes entered against this reset; see password_reset_service. */
+  @column()
+  declare failedAttempts: number
+
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
 }
