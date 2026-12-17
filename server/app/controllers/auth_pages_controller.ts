@@ -8,16 +8,21 @@ import { stampSession } from '#helpers/web_session'
 
 const DEFAULT_REDIRECT = '/boards'
 
+/** A shared board: /boards/<id> exactly, not the list and not its archive. */
+const SHARED_BOARD = /^\/boards\/\d+$/
+
 /**
  * Only same-site absolute paths are allowed as a post-login destination.
  *
  * Rejects "//evil.com" as well as "https://evil.com": the browser treats a
  * protocol-relative URL as an absolute one, so a naive startsWith('/') check
- * would hand an attacker an open redirect.
+ * would hand an attacker an open redirect. The sign-in page itself is refused
+ * too, since it would send a signed-in visitor straight back to itself.
  */
 function safeRedirect(target: unknown): string {
   if (typeof target !== 'string') return DEFAULT_REDIRECT
   if (!target.startsWith('/') || target.startsWith('//')) return DEFAULT_REDIRECT
+  if (/^\/login(?:[/?#]|$)/.test(target)) return DEFAULT_REDIRECT
   return target
 }
 
@@ -35,21 +40,28 @@ function safeRedirect(target: unknown): string {
  * not /boards/<id>/archive, both of which are admin-only.
  */
 function publicLanding(target: unknown): string {
-  return typeof target === 'string' && /^\/boards\/\d+$/.test(target) ? target : '/login'
+  return typeof target === 'string' && SHARED_BOARD.test(target) ? target : '/login'
 }
 
 export default class AuthPagesController {
   /**
    * GET /login
+   *
+   * Someone already signed in is sent on, but only to a page that will have
+   * them. An account whose admin access was removed is still signed in, and the
+   * admin pages turn it away to here, so sending it back would bounce between
+   * the two for ever. It gets the form instead, which says why.
    */
   async showLogin({ inertia, request, auth, response }: HttpContext) {
-    if (await auth.use('web').check()) {
-      return response.redirect(safeRedirect(request.input('redirect')))
+    const redirect = safeRedirect(request.input('redirect'))
+
+    await auth.use('web').check()
+    const user = auth.use('web').user
+    if (user && (user.isAdmin || SHARED_BOARD.test(redirect))) {
+      return response.redirect(redirect)
     }
 
-    return inertia.render('auth/login', {
-      redirect: safeRedirect(request.input('redirect')),
-    })
+    return inertia.render('auth/login', { redirect })
   }
 
   /**

@@ -34,10 +34,11 @@ export default class AdminMiddleware {
 
     if (!allowed) {
       // A JSON body would be unreadable on an HTML page, so web requests get a
-      // redirect instead.
+      // redirect instead. Without the query string: a `redirect` left over from
+      // signing in would have the login page send them straight back here.
       return isApiRequest(ctx)
         ? ctx.response.forbidden({ error: 'Forbidden' })
-        : ctx.response.redirect(this.redirectTo)
+        : ctx.response.redirect().withQs(false).toPath(this.redirectTo)
     }
 
     return next()

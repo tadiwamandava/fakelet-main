@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Head, useForm, usePage } from '@inertiajs/react'
+import { useAuth } from '~/lib/auth'
 import HiveBanner from '~/components/ui/HiveBanner'
 import logo from '~/assets/k20center-logo-full.svg'
 
@@ -19,6 +20,9 @@ export default function Login({ redirect }: LoginProps) {
   const { props } = usePage<{ errors: Record<string, string>; flash: Record<string, any> }>()
   const serverErrors = props.errors ?? {}
   const notice = props.flash?.notice as string | undefined
+
+  // Admins are sent past this page, so a signed-in visitor here is not one.
+  const { user, logout } = useAuth()
 
   const [mode, setMode] = useState<Mode>('login')
 
@@ -106,6 +110,17 @@ export default function Login({ redirect }: LoginProps) {
                 Admin sign in
               </span>
             </div>
+
+            {user && (
+              <div role="status" className="rounded-lg border border-line bg-paper px-3 py-2 mb-4 text-xs text-muted">
+                You're signed in as <span className="font-medium text-ink break-all">{user.email}</span>, which
+                doesn't have admin access. Sign in with another account, or{' '}
+                <button onClick={logout} className="text-brand font-medium hover:underline">
+                  sign out
+                </button>
+                .
+              </div>
+            )}
 
             <label htmlFor="login-email" className={labelClass}>Email</label>
             <input
