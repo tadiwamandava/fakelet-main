@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
@@ -13,6 +14,11 @@ interface RichTextEditorProps {
   placeholder?: string
   /** Taller for a board document than for a card description. */
   minHeight?: string
+  /**
+   * Whether the document is empty, as it changes. The text saves itself, so a
+   * parent holding a copy of it is always a little behind what is on screen.
+   */
+  onEmptyChange?: (empty: boolean) => void
 }
 
 /**
@@ -28,8 +34,9 @@ export default function RichTextEditor({
   fallbackHtml,
   placeholder = 'Start typing…',
   minHeight = '8rem',
+  onEmptyChange,
 }: RichTextEditorProps) {
-  const session = useCollabDocument(documentName, true)
+  const { session, refused } = useCollabDocument(documentName, true)
   const peers = useCollabPeers(session)
 
   const editor = useEditor(
@@ -68,6 +75,7 @@ export default function RichTextEditor({
        */
       content: session ? undefined : (fallbackHtml ?? ''),
       editable: !!session,
+      onUpdate: ({ editor: current }) => onEmptyChange?.(current.isEmpty),
       editorProps: {
         attributes: {
           // Extra headroom so a caret label on the first line has somewhere to
@@ -80,6 +88,14 @@ export default function RichTextEditor({
     },
     [session]
   )
+
+  /**
+   * Stop taking input once the server has refused this person. What they had
+   * already typed stays on screen, so they can copy anything that did not save.
+   */
+  useEffect(() => {
+    if (session) editor?.setEditable(!refused, false)
+  }, [editor, session, refused])
 
   const button = (label: string, icon: React.ReactNode, active: boolean, run: () => void) => (
     <button
@@ -153,7 +169,11 @@ export default function RichTextEditor({
           style={{ backgroundColor: session ? session.identity.color : 'var(--color-line)' }}
         />
 
-        {session ? (
+        {refused ? (
+          <span role="alert" className="text-brand">
+            Disconnected — changes are no longer being saved. Reload the page to continue.
+          </span>
+        ) : session ? (
           <>
             <span className="truncate">{session.identity.name}</span>
             <span className="ml-auto shrink-0">

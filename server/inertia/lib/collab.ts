@@ -12,25 +12,24 @@ import { HocuspocusProvider } from '@hocuspocus/provider'
 
 export type CollabIdentity = { name: string; color: string }
 
+type CollabPass = CollabIdentity & { token: string }
+
 /**
  * A ticket for the socket, fetched from an authenticated route.
  *
  * The upgrade never reaches the router, so the session cookie cannot authorise
- * it. Cached for the page's lifetime: the ticket lasts five minutes and is only
- * read at handshake time, so refetching per editor would be wasted requests.
+ * it. Fetched afresh for every connection rather than kept: a ticket lasts five
+ * minutes and a board stays open far longer, so a remembered one would be
+ * refused for every card opened, and every dropped connection resumed, after
+ * that.
  */
-let ticket: Promise<{ token: string; name: string; color: string }> | null = null
-
-function getTicket() {
-  ticket ??= fetch('/collab/ticket', {
+async function fetchPass(): Promise<CollabPass> {
+  const response = await fetch('/collab/ticket', {
     headers: { accept: 'application/json' },
     credentials: 'same-origin',
-  }).then((r) => {
-    if (!r.ok) throw new Error(`collab ticket: ${r.status}`)
-    return r.json()
   })
-
-  return ticket
+  if (!response.ok) throw new Error(`collab ticket: ${response.status}`)
+  return response.json()
 }
 
 export type CollabSession = {
@@ -86,61 +85,61 @@ export function useCollabPeers(session: CollabSession | null): CollabIdentity[] 
   return peers
 }
 
+export type CollabConnection = {
+  /** Null until the document has synced for the first time. */
+  session: CollabSession | null
+  /** The server turned this person away, so nothing typed now would be saved. */
+  refused: boolean
+}
+
 /**
  * Opens a document and keeps it open while the component is mounted.
  *
- * Returns null until the socket is ready, which is the editor's cue to stay
- * read-only: binding Tiptap to a document that has not synced yet shows an
+ * The session is null until the socket is ready, which is the editor's cue to
+ * stay read-only: binding Tiptap to a document that has not synced yet shows an
  * empty box and then floods it with content, and anything typed in between is
  * merged in at the wrong place.
  */
-export function useCollabDocument(name: string | null, enabled: boolean): CollabSession | null {
+export function useCollabDocument(name: string | null, enabled: boolean): CollabConnection {
   const [session, setSession] = useState<CollabSession | null>(null)
+  const [refused, setRefused] = useState(false)
 
   useEffect(() => {
     if (!name || !enabled) return
 
-    let cancelled = false
-    let provider: HocuspocusProvider | null = null
+    const doc = new Y.Doc()
+    const url = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/collab`
+    let identity: CollabIdentity | null = null
 
-    getTicket()
-      .then((pass) => {
-        if (cancelled) return
-
-        const doc = new Y.Doc()
-        const url = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/collab`
-
-        provider = new HocuspocusProvider({
-          url,
-          name,
-          token: pass.token,
-          document: doc,
-          /**
-           * Only surfaced once the document has synced, so the editor never
-           * binds to a half-loaded document.
-           */
-          onSynced: () => {
-            if (!cancelled) {
-              setSession({ doc, provider: provider!, identity: { name: pass.name, color: pass.color } })
-            }
-          },
-        })
-      })
-      .catch(() => {
-        /**
-         * A document that cannot connect falls back to read-only rather than
-         * failing loudly. Losing collaboration is worth a degraded editor, not
-         * a broken page.
-         */
-        ticket = null
-      })
+    const provider = new HocuspocusProvider({
+      url,
+      name,
+      document: doc,
+      /** Called on every connection, including each reconnect. */
+      token: async () => {
+        const pass = await fetchPass()
+        identity = { name: pass.name, color: pass.color }
+        return pass.token
+      },
+      /**
+       * Only surfaced once the document has synced, so the editor never binds to
+       * a half-loaded document. A reconnect syncs again, and keeps the session it
+       * has: replacing it would rebuild the editor under someone's cursor.
+       */
+      onSynced: () => {
+        setRefused(false)
+        setSession((current) => current ?? { doc, provider, identity: identity! })
+      },
+      /** Signed out, no longer an admin, or no ticket to be had. */
+      onAuthenticationFailed: () => setRefused(true),
+    })
 
     return () => {
-      cancelled = true
       setSession(null)
-      provider?.destroy()
+      setRefused(false)
+      provider.destroy()
     }
   }, [name, enabled])
 
-  return session
+  return { session, refused }
 }
