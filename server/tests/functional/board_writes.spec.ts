@@ -35,4 +35,20 @@ test.group('Board writes', (group) => {
       assert.equal(card.archivedBoardId, board.id)
     }
   })
+
+  test('stores links longer than 255 characters', async ({ assert }) => {
+    const { board, column } = await createBoard()
+    const card = await createCard(column.id)
+    const url = `https://example.test/${'a'.repeat(400)}`
+
+    await writes.updateCard(card.id, { linkUrl: url, imageUrl: url, youtubeUrl: url }, null)
+    await board.merge({ imageUrl: url }).save()
+
+    await card.refresh()
+    await board.refresh()
+    assert.equal(card.linkUrl, url)
+    assert.equal(card.imageUrl, url)
+    assert.equal(card.youtubeUrl, url)
+    assert.equal(board.imageUrl, url)
+  })
 })
