@@ -49,6 +49,15 @@ export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
       }
     },
     () => testUtils.db().migrate(),
+    /**
+     * truncate() empties the tables when the function it returns is called,
+     * which the specs do after each test. Once here as well, so rows left behind
+     * by an interrupted run cannot fail the first one.
+     */
+    async () => {
+      const empty = await testUtils.db().truncate()
+      await empty()
+    },
   ],
   teardown: [],
 }
