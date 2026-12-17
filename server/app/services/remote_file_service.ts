@@ -5,6 +5,7 @@ import { Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
+import { isBlockedAddress } from '#helpers/network'
 import { UPLOADS_DIR } from '#helpers/uploads'
 import { shrinkStoredImage } from '#services/image_service'
 
@@ -19,33 +20,6 @@ const IMAGE_TYPES: Record<string, string> = {
   'image/png': 'png',
   'image/gif': 'gif',
   'image/webp': 'webp',
-}
-
-/**
- * Addresses a server-side fetch must never reach: loopback, private LAN ranges,
- * link-local (which includes cloud metadata endpoints such as 169.254.169.254),
- * and carrier-grade NAT space.
- */
-function isBlockedAddress(ip: string): boolean {
-  if (isIP(ip) === 6) {
-    const v6 = ip.toLowerCase()
-    if (v6 === '::1' || v6 === '::') return true
-    // Unique-local (fc00::/7) and link-local (fe80::/10)
-    if (/^f[cd]/.test(v6) || /^fe[89ab]/.test(v6)) return true
-    // IPv4-mapped, e.g. ::ffff:127.0.0.1
-    const mapped = v6.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
-    if (mapped) return isBlockedAddress(mapped[1])
-    return false
-  }
-
-  const [a, b] = ip.split('.').map(Number)
-  if (a === 127 || a === 0 || a === 10) return true
-  if (a === 172 && b >= 16 && b <= 31) return true
-  if (a === 192 && b === 168) return true
-  if (a === 169 && b === 254) return true
-  if (a === 100 && b >= 64 && b <= 127) return true
-  if (a >= 224) return true
-  return false
 }
 
 /**
